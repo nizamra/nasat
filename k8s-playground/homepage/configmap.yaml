@@ -90,6 +90,13 @@ data:
             kubernetes:
               - namespace: gotify
                 app: gotify
+        - OmniRoute:
+            href: http://omniroute.nasat.local
+            description: AI Gateway
+            icon: mdi-router-network
+            kubernetes:
+              - namespace: omniroute
+                app: omniroute
 
     - 📌 Useful Links:
         - GitHub:

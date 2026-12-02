@@ -1,0 +1,29 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: omniroute-config
+  namespace: omniroute
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+data:
+  # Non-secret settings only. JWT_SECRET, API_KEY_SECRET, STORAGE_ENCRYPTION_KEY and
+  # INITIAL_PASSWORD come from Infisical (project "omniroute", env "prod") as Secret "omniroute-secrets".
+  TZ: "Asia/Jerusalem"
+  NODE_ENV: "production"
+  DATA_DIR: "/app/data"
+  PORT: "20128"
+  DASHBOARD_PORT: "20128"
+  # API_PORT is deliberately unset: the API and the dashboard share PORT.
+  API_HOST: "0.0.0.0"
+  APP_LOG_LEVEL: "info"
+  # /v1/* requires an API key (also the image default).
+  REQUIRE_API_KEY: "true"
+  # The LAN ingress is plain HTTP, so session cookies must not be marked Secure.
+  AUTH_COOKIE_SECURE: "false"
+  # Public origin seen by browsers (hosts-file entry, no real DNS).
+  OMNIROUTE_PUBLIC_BASE_URL: "http://192.168.10.30:30128"
+  LIVE_WS_ALLOWED_ORIGINS: "http://omniroute.nasat.local,http://192.168.10.30:30128"
+  SHUTDOWN_TIMEOUT_MS: "30000"
+  # V8 heap ceiling: keep about 1Gi below the container memory limit in deployment.yaml.
+  NODE_OPTIONS: "--max-old-space-size=3072"

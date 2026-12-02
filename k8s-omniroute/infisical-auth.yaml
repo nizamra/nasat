@@ -1,0 +1,21 @@
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalAuth
+metadata:
+  name: omniroute-auth
+  namespace: omniroute
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  infisicalConnectionRef:
+    name: infisical-connection
+    namespace: infisical
+  method: kubernetes
+  kubernetes:
+    identityIdRef:
+      name: omniroute-infisical-identity
+      namespace: omniroute
+      key: identityId
+    serviceAccountRef:
+      name: omniroute-infisical-reader
+      namespace: omniroute

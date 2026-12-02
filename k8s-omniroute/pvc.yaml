@@ -1,0 +1,16 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: omniroute-data
+  namespace: omniroute
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  accessModes:
+    - ReadWriteOnce
+  # Explicit: the cluster has two default StorageClasses (longhorn and local-path).
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 8Gi

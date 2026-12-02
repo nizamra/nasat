@@ -3,7 +3,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 namespace: argocd
-
+        
 resources:
   - install.yaml
   - argocd-ingress.yaml
@@ -68,3 +68,5 @@ patches:
         name: argocd-cm
       data:
         kustomize.buildOptions: "--enable-helm"
+        timeout.reconciliation: "60s"
+        timeout.reconciliation.jitter: "10s"

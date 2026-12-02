@@ -1,0 +1,101 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omniroute
+  namespace: omniroute
+  labels:
+    app: omniroute
+    tier: application
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  revisionHistoryLimit: 2
+  # One SQLite file, one writer: never raise this above 1 and keep Recreate.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: omniroute
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: omniroute
+        tier: application
+    spec:
+      # Stateful (SQLite on a Longhorn volume whose replica lives on master): keep it off the
+      # worker that loses power. Same pin as production postgres and minio.
+      nodeSelector:
+        node-role.kubernetes.io/master: master
+      automountServiceAccountToken: false
+      # Time for in-flight streams to drain and for the SQLite WAL checkpoint on shutdown.
+      terminationGracePeriodSeconds: 300
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: omniroute
+          # Pinned release (multi-arch). Bump deliberately; "latest" would change under Argo CD.
+          image: cheaperinference/omniroute:3.8.54
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: http
+              containerPort: 20128
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: omniroute-config
+            - secretRef:
+                name: omniroute-secrets
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4096Mi
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "15"]
+          # Startup allows up to 10 minutes for database migrations after an upgrade.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # TCP, not HTTP: synchronous SQLite work can block the event loop, and an HTTP check
+          # would then kill a healthy pod mid-operation (upstream guidance).
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: omniroute-data

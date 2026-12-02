@@ -4,6 +4,7 @@ scopedNamespaces:
   - infisical
   # - immich
   - gotify
+  - omniroute
   - nasat
   - nasat-staging
   - monitoring

@@ -5,6 +5,7 @@ provider "registry.terraform.io/hashicorp/kubernetes" {
   version     = "3.3.0"
   constraints = "3.3.0"
   hashes = [
+    "h1:4ED30DEv8lfh9rvicZvwXRGIu80XyTVPfNZSFB4vEDY=",
     "h1:PiCkS3Dj2DFiGb0LbWWqLBoE5I89IosDFXd3SJ0IR4c=",
     "zh:032ef748e64ac668be92dfe383b99f27a57506e1e3555f3c1eccabab852d7ea1",
     "zh:0e91225427284c67b313fda814439416f83c484c017df5c902992ae936154ae2",
@@ -26,6 +27,7 @@ provider "registry.terraform.io/hashicorp/random" {
   version     = "3.9.1"
   constraints = "3.9.1"
   hashes = [
+    "h1:7uiStw0Rl9KOdX5UNMG/sp9nyadoD4LZekQTiYlYPhE=",
     "h1:g40qr7yDmIpaur4SsK5BcOda3HSo1RJ6zHVMqN4EJ+0=",
     "zh:05f4734c1f0be840b711b3eff259ebc5fca436784c728955b1678078466f48d7",
     "zh:0b91bf19371d012434eba1deeb6aab77158def9b39601dcbd94450b3974a2a26",
@@ -48,6 +50,7 @@ provider "registry.terraform.io/infisical/infisical" {
   constraints = "0.20.1"
   hashes = [
     "h1:i4EAApwJ2/6oou8ark3egqG87lXTSt1jpkTS0ULHQa0=",
+    "h1:rUp2wWC4PR4xlIoB1rWf6W+PKuHJORnJy3he+TC8UYU=",
     "zh:00238e1c94726ec16b1dabcdcd75ca74e3aa8b3723098374cac228e701d0612f",
     "zh:0b53011e53004d61a07517e785e2dd58e1797dccedaac3c2f2c9e4944e9c938d",
     "zh:0c963585fd6f43c081d14928e88993ddd3521b0dd5e5f0cd4ca6b03a77264075",
