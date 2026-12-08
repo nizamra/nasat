@@ -1,6 +1,6 @@
 # nuke-cluster.ps1 — Wipe all Argo-managed workloads from a K3s cluster.
 # Keeps: default, kube-node-lease, kube-public, kube-system
-# Requires: kubectl on PATH.
+# Requires: kubectl on PATH, so it can be run from inside WSL.
 # Usage: powershell -ExecutionPolicy Bypass -File .\nuke-cluster.ps1
 
 $ErrorActionPreference = "Continue"
