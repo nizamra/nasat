@@ -36,3 +36,9 @@ variable "monitoring_secrets" {
   type        = map(string)
   sensitive   = true
 }
+
+variable "n8n_secrets" {
+  description = "Secrets to publish in the n8n project staging environment. Values are stored in Terraform state."
+  type        = map(string)
+  sensitive   = true
+}

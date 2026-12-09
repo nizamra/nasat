@@ -8,6 +8,7 @@ scopedNamespaces:
   - nasat
   - nasat-staging
   - monitoring
+  - n8n
 installCRDs: true
 controllerManager:
   nodeSelector:

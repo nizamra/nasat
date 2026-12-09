@@ -14,7 +14,7 @@
     universal_file: "{{ playbook_dir }}/../kubeconfig/infisical-universal.json"
     lan_kubeconfig: "{{ playbook_dir }}/../kubeconfig/k3s-lan.yaml"
     tf_dir: "{{ playbook_dir }}/../../terraform/infisical"
-    app_namespaces: [nasat, nasat-staging, gotify, monitoring, omniroute]
+    app_namespaces: [nasat, nasat-staging, gotify, monitoring, omniroute, n8n]
 
   tasks:
     # ------------------------------------------------------------ 1. tools on the control host
@@ -142,12 +142,29 @@
           secrets.yaml must define TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, and
           HEALTHCHECKS_PING_URL before playbook 10 can provision Monitoring secrets.
 
+    - name: Require the n8n secrets
+      ansible.builtin.assert:
+        that:
+          - N8N_ENCRYPTION_KEY is defined and N8N_ENCRYPTION_KEY | string | length > 0
+          - N8N_WEBHOOK_URL is defined and N8N_WEBHOOK_URL | string | length > 0
+        fail_msg: >-
+          secrets.yaml must define N8N_ENCRYPTION_KEY and N8N_WEBHOOK_URL before
+          playbook 10 can provision n8n secrets.
+      no_log: true
+
     - name: Build the Monitoring secret map
       ansible.builtin.set_fact:
         monitoring_secrets:
           TELEGRAM_BOT_TOKEN: "{{ TELEGRAM_BOT_TOKEN }}"
           TELEGRAM_CHAT_ID: "{{ TELEGRAM_CHAT_ID }}"
           HEALTHCHECKS_PING_URL: "{{ HEALTHCHECKS_PING_URL }}"
+      no_log: true
+
+    - name: Build the n8n secret map
+      ansible.builtin.set_fact:
+        n8n_secrets:
+          N8N_ENCRYPTION_KEY: "{{ N8N_ENCRYPTION_KEY }}"
+          N8N_WEBHOOK_URL: "{{ N8N_WEBHOOK_URL }}"
       no_log: true
 
 
@@ -383,10 +400,10 @@
           ansible.builtin.command: terraform apply -input=false -auto-approve -no-color
           args:
             chdir: "{{ tf_dir }}"
-          environment: "{{ tf_env | combine({'TF_VAR_monitoring_secrets': monitoring_secrets | to_json}) }}"
+          environment: "{{ tf_env | combine({'TF_VAR_monitoring_secrets': monitoring_secrets | to_json, 'TF_VAR_n8n_secrets': n8n_secrets | to_json}) }}"
           register: tf_apply
           changed_when: "'0 added, 0 changed, 0 destroyed' not in tf_apply.stdout"
-          no_log: true
+          # no_log: true
       rescue:
         - name: Explain the most likely causes
           ansible.builtin.fail:
