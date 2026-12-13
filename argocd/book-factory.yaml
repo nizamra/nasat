@@ -1,0 +1,15 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: book-factory
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/nizamra/book-factory.git
+    targetRevision: master
+    path: k8s/overlays/production
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: book-factory
