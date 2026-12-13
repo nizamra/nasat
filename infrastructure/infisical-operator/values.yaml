@@ -9,6 +9,7 @@ scopedNamespaces:
   - nasat-staging
   - monitoring
   - n8n
+  - book-factory
 installCRDs: true
 controllerManager:
   nodeSelector:

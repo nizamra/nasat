@@ -10,11 +10,12 @@
     master_name: "{{ groups['k3s_master'][0] }}"
     master_ip: "{{ hostvars[groups['k3s_master'][0]].ansible_host }}"
     secrets_file: "{{ playbook_dir }}/../kubeconfig/secrets.yaml"
+    bootstrap_secrets: {}
     bootstrap_file: "{{ playbook_dir }}/../kubeconfig/infisical-bootstrap.json"
     universal_file: "{{ playbook_dir }}/../kubeconfig/infisical-universal.json"
     lan_kubeconfig: "{{ playbook_dir }}/../kubeconfig/k3s-lan.yaml"
     tf_dir: "{{ playbook_dir }}/../../terraform/infisical"
-    app_namespaces: [nasat, nasat-staging, gotify, monitoring, omniroute, n8n]
+    app_namespaces: [nasat, nasat-staging, gotify, monitoring, omniroute, n8n, book-factory]
 
   tasks:
     # ------------------------------------------------------------ 1. tools on the control host
@@ -129,42 +130,53 @@
     - name: Load the optional secrets file
       ansible.builtin.include_vars:
         file: "{{ secrets_file }}"
+        name: bootstrap_secrets
       when: secrets_stat.stat.exists
       no_log: true
 
     - name: Require the Alertmanager secrets
       ansible.builtin.assert:
         that:
-          - TELEGRAM_BOT_TOKEN is defined and TELEGRAM_BOT_TOKEN | string | length > 0
-          - TELEGRAM_CHAT_ID is defined and TELEGRAM_CHAT_ID | string | length > 0
-          - HEALTHCHECKS_PING_URL is defined and HEALTHCHECKS_PING_URL | string | length > 0
+          - bootstrap_secrets.TELEGRAM_BOT_TOKEN | default(TELEGRAM_BOT_TOKEN | default('')) | string | length > 0
+          - bootstrap_secrets.TELEGRAM_CHAT_ID | default(TELEGRAM_CHAT_ID | default('')) | string | length > 0
+          - bootstrap_secrets.HEALTHCHECKS_PING_URL | default(HEALTHCHECKS_PING_URL | default('')) | string | length > 0
         fail_msg: >-
           secrets.yaml must define TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, and
           HEALTHCHECKS_PING_URL before playbook 10 can provision Monitoring secrets.
+      no_log: true
 
     - name: Require the n8n secrets
       ansible.builtin.assert:
         that:
-          - N8N_ENCRYPTION_KEY is defined and N8N_ENCRYPTION_KEY | string | length > 0
-          - N8N_WEBHOOK_URL is defined and N8N_WEBHOOK_URL | string | length > 0
+          - bootstrap_secrets.N8N_ENCRYPTION_KEY | default(N8N_ENCRYPTION_KEY | default('')) | string | length > 0
+          - bootstrap_secrets.N8N_WEBHOOK_URL | default(N8N_WEBHOOK_URL | default('')) | string | length > 0
         fail_msg: >-
           secrets.yaml must define N8N_ENCRYPTION_KEY and N8N_WEBHOOK_URL before
           playbook 10 can provision n8n secrets.
       no_log: true
 
+    - name: Require the Book Factory secret
+      ansible.builtin.assert:
+        that:
+          - bootstrap_secrets['book-factory-secrets'] is defined
+          - bootstrap_secrets['book-factory-secrets'] is string
+          - bootstrap_secrets['book-factory-secrets'] | trim | length > 0
+        fail_msg: secrets.yaml must define book-factory-secrets as a nonempty string.
+      no_log: true
+
     - name: Build the Monitoring secret map
       ansible.builtin.set_fact:
         monitoring_secrets:
-          TELEGRAM_BOT_TOKEN: "{{ TELEGRAM_BOT_TOKEN }}"
-          TELEGRAM_CHAT_ID: "{{ TELEGRAM_CHAT_ID }}"
-          HEALTHCHECKS_PING_URL: "{{ HEALTHCHECKS_PING_URL }}"
+          TELEGRAM_BOT_TOKEN: "{{ bootstrap_secrets.TELEGRAM_BOT_TOKEN | default(TELEGRAM_BOT_TOKEN) }}"
+          TELEGRAM_CHAT_ID: "{{ bootstrap_secrets.TELEGRAM_CHAT_ID | default(TELEGRAM_CHAT_ID) }}"
+          HEALTHCHECKS_PING_URL: "{{ bootstrap_secrets.HEALTHCHECKS_PING_URL | default(HEALTHCHECKS_PING_URL) }}"
       no_log: true
 
     - name: Build the n8n secret map
       ansible.builtin.set_fact:
         n8n_secrets:
-          N8N_ENCRYPTION_KEY: "{{ N8N_ENCRYPTION_KEY }}"
-          N8N_WEBHOOK_URL: "{{ N8N_WEBHOOK_URL }}"
+          N8N_ENCRYPTION_KEY: "{{ bootstrap_secrets.N8N_ENCRYPTION_KEY | default(N8N_ENCRYPTION_KEY) }}"
+          N8N_WEBHOOK_URL: "{{ bootstrap_secrets.N8N_WEBHOOK_URL | default(N8N_WEBHOOK_URL) }}"
       no_log: true
 
 
@@ -400,19 +412,23 @@
           ansible.builtin.command: terraform apply -input=false -auto-approve -no-color
           args:
             chdir: "{{ tf_dir }}"
-          environment: "{{ tf_env | combine({'TF_VAR_monitoring_secrets': monitoring_secrets | to_json, 'TF_VAR_n8n_secrets': n8n_secrets | to_json}) }}"
+          environment: >-
+            {{ tf_env | combine({
+              'TF_VAR_monitoring_secrets': monitoring_secrets | to_json,
+              'TF_VAR_n8n_secrets': n8n_secrets | to_json,
+              'TF_VAR_book_factory_secret': bootstrap_secrets['book-factory-secrets']
+            }) }}
           register: tf_apply
           changed_when: "'0 added, 0 changed, 0 destroyed' not in tf_apply.stdout"
-          # no_log: true
+          no_log: true
       rescue:
         - name: Explain the most likely causes
           ansible.builtin.fail:
             msg: >-
-              terraform apply failed (details above). Usual causes: the bootstrap token expired
+              terraform apply failed. Output was hidden to protect credentials. Check whether the bootstrap token expired
               (401 - use kubeconfig/infisical-universal.json, see the header), the operator CRDs are
               missing, the Kubernetes provider cannot reach the cluster (check
-              kubeconfig/k3s-lan.yaml), or the nasat / nasat-staging
-              namespaces do not exist.
+              kubeconfig/k3s-lan.yaml), or a required app namespace does not exist.
 
 
     # ------------------------------------------------------------ 5. let the apps catch up

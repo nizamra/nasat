@@ -27,7 +27,7 @@ spec:
         prometheus.io/path: "/metrics"
     spec:
       nodeSelector:
-        node-role.kubernetes.io/worker: worker
+        # node-role.kubernetes.io/worker: worker
 
       terminationGracePeriodSeconds: 30
       serviceAccountName: n8n

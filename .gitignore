@@ -72,3 +72,8 @@ ansible-k3s/kubeconfig/
 
 # --- Infisical ---
 infisical/auto-bootstrap.yaml
+
+
+# --- AI ---
+/docs
+AGENTS.md
