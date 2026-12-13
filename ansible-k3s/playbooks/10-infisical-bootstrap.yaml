@@ -15,6 +15,7 @@
     universal_file: "{{ playbook_dir }}/../kubeconfig/infisical-universal.json"
     lan_kubeconfig: "{{ playbook_dir }}/../kubeconfig/k3s-lan.yaml"
     tf_dir: "{{ playbook_dir }}/../../terraform/infisical"
+    book_factory_database_dir: "{{ playbook_dir }}/../../../book-factory/database"
     app_namespaces: [nasat, nasat-staging, gotify, monitoring, omniroute, n8n, book-factory]
 
   tasks:
@@ -153,15 +154,6 @@
         fail_msg: >-
           secrets.yaml must define N8N_ENCRYPTION_KEY and N8N_WEBHOOK_URL before
           playbook 10 can provision n8n secrets.
-      no_log: true
-
-    - name: Require the Book Factory secret
-      ansible.builtin.assert:
-        that:
-          - bootstrap_secrets['book-factory-secrets'] is defined
-          - bootstrap_secrets['book-factory-secrets'] is string
-          - bootstrap_secrets['book-factory-secrets'] | trim | length > 0
-        fail_msg: secrets.yaml must define book-factory-secrets as a nonempty string.
       no_log: true
 
     - name: Build the Monitoring secret map
@@ -406,6 +398,13 @@
       register: tf_init
       changed_when: "'Terraform has been successfully initialized' in tf_init.stdout and 'Installing' in tf_init.stdout"
 
+    - name: Verify the Book Factory database bootstrap files exist
+      ansible.builtin.stat:
+        path: "{{ book_factory_database_dir }}/{{ item }}"
+      loop: [bootstrap.sql, provision.sh]
+      register: book_factory_database_file
+      failed_when: not book_factory_database_file.stat.isreg | default(false)
+
     - name: Apply Terraform project, identities, and generated passwords
       block:
         - name: Apply
@@ -415,8 +414,7 @@
           environment: >-
             {{ tf_env | combine({
               'TF_VAR_monitoring_secrets': monitoring_secrets | to_json,
-              'TF_VAR_n8n_secrets': n8n_secrets | to_json,
-              'TF_VAR_book_factory_secret': bootstrap_secrets['book-factory-secrets']
+              'TF_VAR_n8n_secrets': n8n_secrets | to_json
             }) }}
           register: tf_apply
           changed_when: "'0 added, 0 changed, 0 destroyed' not in tf_apply.stdout"
@@ -429,6 +427,46 @@
               (401 - use kubeconfig/infisical-universal.json, see the header), the operator CRDs are
               missing, the Kubernetes provider cannot reach the cluster (check
               kubeconfig/k3s-lan.yaml), or a required app namespace does not exist.
+
+    - name: Read the generated Book Factory PostgreSQL credential
+      ansible.builtin.command:
+        argv: [terraform, output, -raw, book_factory_postgres_password]
+        chdir: "{{ tf_dir }}"
+      register: book_factory_postgres_password
+      changed_when: false
+      no_log: true
+
+    - name: Wait for Nasat PostgreSQL before provisioning Book Factory
+      ansible.builtin.command: k3s kubectl -n nasat rollout status statefulset/postgres --timeout=300s
+      delegate_to: "{{ master_name }}"
+      become: true
+      changed_when: false
+
+    - name: Provision and verify the Book Factory database and login
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - -n
+          - nasat
+          - exec
+          - -i
+          - statefulset/postgres
+          - -c
+          - postgres
+          - --
+          - sh
+          - -ec
+          - "{{ lookup('ansible.builtin.file', book_factory_database_dir ~ '/provision.sh', rstrip=false) }}"
+        expand_argument_vars: false
+        stdin: |
+          {{ book_factory_postgres_password.stdout | trim }}
+          {{ lookup('ansible.builtin.file', book_factory_database_dir ~ '/bootstrap.sql', rstrip=false) }}
+      delegate_to: "{{ master_name }}"
+      become: true
+      no_log: true
+      register: book_factory_database_provision
+      changed_when: "'Book Factory PostgreSQL password updated' in book_factory_database_provision.stdout"
 
 
     # ------------------------------------------------------------ 5. let the apps catch up

@@ -3,12 +3,32 @@ resource "infisical_project" "book_factory" {
   slug = "book-factory"
 }
 
-resource "infisical_secret" "book_factory" {
-  name         = "book-factory-secrets"
-  value        = var.book_factory_secret
+resource "random_password" "book_factory_postgres" {
+  length  = 40
+  special = false
+}
+
+resource "infisical_secret" "book_factory_postgres" {
+  name         = "POSTGRES_PASSWORD"
+  value        = random_password.book_factory_postgres.result
   env_slug     = "prod"
   workspace_id = infisical_project.book_factory.id
   folder_path  = "/"
+}
+
+# Preserve any existing legacy key without requiring its value as an input.
+removed {
+  from = infisical_secret.book_factory
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+output "book_factory_postgres_password" {
+  description = "Generated credential consumed by Nasat's PostgreSQL bootstrap automation."
+  value       = random_password.book_factory_postgres.result
+  sensitive   = true
 }
 
 resource "infisical_identity" "book_factory" {

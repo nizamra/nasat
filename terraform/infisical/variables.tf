@@ -42,15 +42,3 @@ variable "n8n_secrets" {
   type        = map(string)
   sensitive   = true
 }
-
-variable "book_factory_secret" {
-  description = "Value for book-factory-secrets in Book Factory prod. Terraform state contains this value."
-  type        = string
-  sensitive   = true
-  nullable    = false
-
-  validation {
-    condition     = length(trimspace(var.book_factory_secret)) > 0
-    error_message = "The Book Factory secret must be a nonempty string."
-  }
-}
