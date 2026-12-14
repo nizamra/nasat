@@ -92,7 +92,8 @@ spec:
               memory: 16Mi
             limits:
               cpu: 50m
-              memory: 64Mi
+              # mc admin user operations exceeded 128 MiB during provisioning.
+              memory: 256Mi
 
       volumes:
         - name: minio-data

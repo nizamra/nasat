@@ -8,7 +8,7 @@
     repo_branch: "{{ argocd_branch | default('master') }}"
     repo_dir: /opt/nasat-bootstrap
     create_infisical_secret: true
-    operator_namespaces: [nasat, nasat-staging, book-factory]
+    operator_namespaces: [nasat, nasat-staging, book-factory, opsdecoded]
     # Local copy of the generated Infisical secret.
     infisical_backup: "{{ playbook_dir }}/../kubeconfig/infisical-secrets.yaml"
 

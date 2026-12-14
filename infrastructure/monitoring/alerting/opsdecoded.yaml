@@ -1,0 +1,79 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: opsdecoded
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  namespaceSelector:
+    matchNames: [opsdecoded]
+  selector:
+    matchLabels:
+      app: api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 60s
+      scrapeTimeout: 25s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: opsdecoded
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: opsdecoded
+      rules:
+        - alert: OpsDecodedRenderFailures
+          expr: 'opsdecoded_jobs{kind="compose",status="failed"} > 0'
+          for: 10m
+          labels: {severity: warning, team: opsdecoded}
+          annotations:
+            summary: "OpsDecoded Render Failures. Check the operations runbook."
+        - alert: OpsDecodedStuckJobs
+          expr: 'opsdecoded_expired_leases > 0'
+          for: 10m
+          labels: {severity: warning, team: opsdecoded}
+          annotations:
+            summary: "OpsDecoded Stuck Jobs. Check the operations runbook."
+        - alert: OpsDecodedDatabaseDown
+          expr: 'opsdecoded_database_up == 0'
+          for: 2m
+          labels: {severity: warning, team: opsdecoded}
+          annotations:
+            summary: "OpsDecoded Database Down. Check the operations runbook."
+        - alert: OpsDecodedStorageDown
+          expr: 'opsdecoded_storage_up == 0'
+          for: 5m
+          labels: {severity: warning, team: opsdecoded}
+          annotations:
+            summary: "OpsDecoded Storage Down. Check the operations runbook."
+        - alert: OpsDecodedBufferEmpty
+          expr: 'opsdecoded_backlog == 0'
+          for: 2h
+          labels: {severity: warning, team: opsdecoded}
+          annotations:
+            summary: "OpsDecoded Buffer Empty. Check the operations runbook."
+        - alert: OpsDecodedPublishingFailure
+          expr: 'opsdecoded_jobs{kind="publish",status="failed"} > 0'
+          for: 5m
+          labels: {severity: warning, team: opsdecoded}
+          annotations:
+            summary: "OpsDecoded Publishing Failure. Check the operations runbook."
+        - alert: OpsDecodedProviderQuota
+          expr: 'opsdecoded_quota_errors >= 3'
+          for: 10m
+          labels: {severity: warning, team: opsdecoded}
+          annotations:
+            summary: "OpsDecoded Provider Quota. Check the operations runbook."
+        - alert: OpsDecodedStudioDown
+          expr: 'up{namespace="opsdecoded",service="api"} == 0'
+          for: 3m
+          labels: {severity: warning, team: opsdecoded}
+          annotations:
+            summary: "OpsDecoded Studio Down. Check the operations runbook."

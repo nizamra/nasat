@@ -1,0 +1,27 @@
+---
+- name: Require persisted OpsDecoded secrets before applying the shared Terraform root
+  ansible.builtin.assert:
+    that:
+      - bootstrap_secrets.OPSDECODED_SECRETS is defined
+      - bootstrap_secrets.OPSDECODED_SECRETS is mapping
+    fail_msg: Restore OPSDECODED_SECRETS in kubeconfig/secrets.yaml or use the one-time initializer for a new installation.
+
+- name: Keep application inputs separate from the shared controller secrets
+  ansible.builtin.set_fact:
+    opsdecoded_secrets: "{{ bootstrap_secrets.OPSDECODED_SECRETS }}"
+  no_log: true
+
+- name: Verify scoped credentials without printing them
+  ansible.builtin.assert:
+    that:
+      - opsdecoded_secrets.keys() | list | sort == ['api', 'migration', 'publisher', 'renderer', 'worker']
+      - opsdecoded_secrets.values() | map(attribute='DATABASE_PASSWORD') | unique(case_sensitive=true) | length == 5
+      - opsdecoded_secrets.api.ADMIN_TOKEN | length >= 24
+      - opsdecoded_secrets.api.INTERNAL_API_TOKEN | length >= 24
+      - opsdecoded_secrets.api.ADMIN_TOKEN != opsdecoded_secrets.api.INTERNAL_API_TOKEN
+      - opsdecoded_secrets[item].DATABASE_PASSWORD is match('^[a-zA-Z0-9]{24,128}$')
+      - item not in ['api', 'renderer', 'publisher'] or opsdecoded_secrets[item].S3_ACCESS_KEY == 'opsdecoded-' ~ item
+      - item not in ['api', 'renderer', 'publisher'] or opsdecoded_secrets[item].S3_SECRET_KEY is match('^[a-zA-Z0-9]{24,64}$')
+    fail_msg: Check the five component maps in OPSDECODED_SECRETS.
+  loop: [api, migration, publisher, renderer, worker]
+  no_log: true

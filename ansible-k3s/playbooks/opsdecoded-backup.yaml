@@ -1,0 +1,15 @@
+---
+- name: Prepare dedicated backup host
+  hosts: opsdecoded_backup
+  become: true
+  tasks:
+    - name: Ensure backup tools are available
+      ansible.builtin.apt:
+        name: [postgresql-client, rclone, age]
+        state: present
+    - name: Schedule protected archive creation
+      ansible.builtin.cron:
+        name: OpsDecoded independent backup
+        hour: "{{ backup_hour | default('3') }}"
+        minute: '17'
+        job: "cd /opt/opsdecoded && . /etc/opsdecoded/backup.env && bash scripts/backup.sh"

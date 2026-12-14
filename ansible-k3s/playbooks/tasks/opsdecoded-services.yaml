@@ -1,0 +1,120 @@
+---
+- name: Wait for Nasat object storage
+  tags: [opsdecoded_minio]
+  ansible.builtin.command: k3s kubectl -n nasat rollout status deployment/minio --timeout=300s
+  delegate_to: "{{ master_name }}"
+  become: true
+  changed_when: false
+
+- name: Prepare the OpsDecoded database and verify the five PostgreSQL logins
+  ansible.builtin.command:
+    argv:
+      - k3s
+      - kubectl
+      - -n
+      - nasat
+      - exec
+      - -i
+      - statefulset/postgres
+      - -c
+      - postgres
+      - --
+      - sh
+      - -ec
+      - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../opsdecoded/postgres.sh', rstrip=false) }}"
+    expand_argument_vars: false
+    stdin: |
+      {{ opsdecoded_secrets.migration.DATABASE_PASSWORD }}
+      {{ opsdecoded_secrets.api.DATABASE_PASSWORD }}
+      {{ opsdecoded_secrets.worker.DATABASE_PASSWORD }}
+      {{ opsdecoded_secrets.renderer.DATABASE_PASSWORD }}
+      {{ opsdecoded_secrets.publisher.DATABASE_PASSWORD }}
+  delegate_to: "{{ master_name }}"
+  become: true
+  no_log: true
+  register: opsdecoded_postgres
+  changed_when: "'created' in opsdecoded_postgres.stdout"
+
+- name: Read the running MinIO sidecar memory limit in bytes
+  tags: [opsdecoded_minio]
+  ansible.builtin.command:
+    argv:
+      - k3s
+      - kubectl
+      - -n
+      - nasat
+      - exec
+      - deployment/minio
+      - -c
+      - setup-bucket-policy
+      - --
+      - sh
+      - -ec
+      - |
+        if [ -r /sys/fs/cgroup/memory.max ]; then
+          cat /sys/fs/cgroup/memory.max
+        else
+          cat /sys/fs/cgroup/memory/memory.limit_in_bytes
+        fi
+  register: opsdecoded_minio_limit
+  delegate_to: "{{ master_name }}"
+  become: true
+  changed_when: false
+  check_mode: false
+
+- name: Reject sidecar limits known to kill MinIO account provisioning
+  tags: [opsdecoded_minio]
+  ansible.builtin.assert:
+    that:
+      - opsdecoded_minio_limit.stdout | trim == 'max' or opsdecoded_minio_limit.stdout | int > 134217728
+    fail_msg: >-
+      setup-bucket-policy has a live memory limit of {{ opsdecoded_minio_limit.stdout | trim }} bytes.
+      Reconcile k8s/minio/minio.yaml through the Nasat Argo CD application and verify the new pod has
+      the tested 256Mi limit before retrying --tags opsdecoded_minio.
+
+- name: Provision OpsDecoded object storage
+  tags: [opsdecoded_minio]
+  block:
+    - name: Configure private versioned OpsDecoded buckets and scoped MinIO accounts
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - -n
+          - nasat
+          - exec
+          - -i
+          - deployment/minio
+          - -c
+          - setup-bucket-policy
+          - --
+          - sh
+          - -ec
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../opsdecoded/minio.sh', rstrip=false) }}"
+        expand_argument_vars: false
+        stdin: |
+          {{ opsdecoded_secrets.api.S3_SECRET_KEY }}
+          {{ opsdecoded_secrets.renderer.S3_SECRET_KEY }}
+          {{ opsdecoded_secrets.publisher.S3_SECRET_KEY }}
+          {{ lookup('ansible.builtin.file', playbook_dir ~ '/../opsdecoded/api.json') | from_json | to_json }}
+          {{ lookup('ansible.builtin.file', playbook_dir ~ '/../opsdecoded/renderer.json') | from_json | to_json }}
+          {{ lookup('ansible.builtin.file', playbook_dir ~ '/../opsdecoded/publisher.json') | from_json | to_json }}
+      delegate_to: "{{ master_name }}"
+      become: true
+      no_log: true
+      register: opsdecoded_minio
+      changed_when: "'created' in opsdecoded_minio.stdout"
+  rescue:
+    - name: Report the failed MinIO stage without exposing protected command output
+      ansible.builtin.fail:
+        msg: >-
+          OpsDecoded MinIO provisioning failed.
+          {{ {
+            137: 'Exit 137 (SIGKILL). Check setup-bucket-policy memory.events and verify the 256Mi limit is live.',
+            40: 'Check the input stream and the local administrator alias in setup-bucket-policy.',
+            41: 'Check the OpsDecoded bucket creation, private access and versioning.',
+            42: 'Check the OpsDecoded user lookup and account creation.',
+            43: 'Check the OpsDecoded policy lookup and policy creation.',
+            44: 'Check the OpsDecoded user policy attachment.'
+          }.get(ansible_failed_result.rc | default(-1) | int,
+                'Check kubectl exec access, container readiness and the MinIO sidecar logs.') }}

@@ -10,6 +10,7 @@ scopedNamespaces:
   - monitoring
   - n8n
   - book-factory
+  - opsdecoded
 installCRDs: true
 controllerManager:
   nodeSelector:

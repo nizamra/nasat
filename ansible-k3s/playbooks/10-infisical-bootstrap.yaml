@@ -16,7 +16,7 @@
     lan_kubeconfig: "{{ playbook_dir }}/../kubeconfig/k3s-lan.yaml"
     tf_dir: "{{ playbook_dir }}/../../terraform/infisical"
     book_factory_database_dir: "{{ playbook_dir }}/../../../book-factory/database"
-    app_namespaces: [nasat, nasat-staging, gotify, monitoring, omniroute, n8n, book-factory]
+    app_namespaces: [nasat, nasat-staging, gotify, monitoring, omniroute, n8n, book-factory, opsdecoded]
 
   tasks:
     # ------------------------------------------------------------ 1. tools on the control host
@@ -124,16 +124,22 @@
     # ------------------------------------------------------------ optional secrets file
 
     - name: Look for the optional secrets file
+      tags: [opsdecoded_minio]
       ansible.builtin.stat:
         path: "{{ secrets_file }}"
       register: secrets_stat
 
     - name: Load the optional secrets file
+      tags: [opsdecoded_minio]
       ansible.builtin.include_vars:
         file: "{{ secrets_file }}"
         name: bootstrap_secrets
       when: secrets_stat.stat.exists
       no_log: true
+
+    - name: Validate the private OpsDecoded component inputs
+      tags: [opsdecoded_minio]
+      ansible.builtin.import_tasks: tasks/opsdecoded-inputs.yaml
 
     - name: Require the Alertmanager secrets
       ansible.builtin.assert:
@@ -414,7 +420,8 @@
           environment: >-
             {{ tf_env | combine({
               'TF_VAR_monitoring_secrets': monitoring_secrets | to_json,
-              'TF_VAR_n8n_secrets': n8n_secrets | to_json
+              'TF_VAR_n8n_secrets': n8n_secrets | to_json,
+              'TF_VAR_opsdecoded_secrets': opsdecoded_secrets | to_json
             }) }}
           register: tf_apply
           changed_when: "'0 added, 0 changed, 0 destroyed' not in tf_apply.stdout"
@@ -468,6 +475,9 @@
       register: book_factory_database_provision
       changed_when: "'Book Factory PostgreSQL password updated' in book_factory_database_provision.stdout"
 
+
+    - name: Prepare OpsDecoded data services
+      ansible.builtin.import_tasks: tasks/opsdecoded-services.yaml
 
     # ------------------------------------------------------------ 5. let the apps catch up
 
