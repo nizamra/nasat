@@ -1,11 +1,15 @@
 resource "infisical_project" "book_factory" {
   name = "Book Factory"
   slug = "book-factory"
+
+  # The controller seeds application keys into this project without Terraform state.
+  lifecycle { prevent_destroy = true }
 }
 
 resource "random_password" "book_factory_postgres" {
   length  = 40
   special = false
+  lifecycle { prevent_destroy = true }
 }
 
 resource "infisical_secret" "book_factory_postgres" {

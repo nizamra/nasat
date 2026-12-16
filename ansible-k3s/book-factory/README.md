@@ -1,0 +1,13 @@
+# Book Factory production ownership
+
+Reviewed 2026-12-16, Nasat baseline 12d526b. The existing argocd/book-factory.yaml tracks Book Factory master at k8s/overlays/production. No staging child, extra namespace or parallel Terraform root.
+
+The shared terraform/infisical/book-factory.tf owns the project, namespace-bound identity reference and application PostgreSQL credential. Keep its state protected. Existing PostgreSQL bootstrap is still authoritative for the database and grants. Do not run the broad playbook 10 to refresh this app. The supplemental playbook playbooks/book-factory.yaml is for initial provisioning only. It requires an explicit book_factory_component of dashboard, migration or minio. It runs through the single K3s master. It does not install dependencies, provision a new database or enable billing.
+
+The controller passes its approved Infisical identity over protected stdin only. The Infisical pod uses loopback, selects only the book-factory project and generates missing credentials. Root prod contains OPERATOR_TOKEN, VIEWER_TOKEN, N8N_WEBHOOK_SECRET, MINIO_SECRET_KEY and the Terraform-managed POSTGRES_PASSWORD. The migration-only key lives at /migration. The TLS pair lives at /tls. The operator syncs three targets. The broad project reader must never be attached to the runtime Pod. Application pods receive explicit keys only.
+
+Service provisioning requires a previously unset migration password or a new storage user/policy. Existing credentials are never returned or rotated. If interrupted between seed and service setup, stop and reconcile the exact target under a separate recovery decision. Do not reset passwords automatically. MinIO storage is private and versioned. Access is limited to the dedicated book-factory bucket and excludes delete. Verify the policy and SCRAM login after setup.
+
+Use the internal HTTPS host book-factory.nasat.local. The initial certificate is self-signed, issued for this hostname and due for replacement before 2027-12-16. Establish trusted distribution separately. The HTTP route redirects. Cross-namespace PostgreSQL and MinIO currently use the private cluster network without transport encryption. The application uses an egress allowlist. The migration Job must succeed before a new Deployment rolls out.
+
+For recovery, pause new work, preserve the database and matching versioned objects, restore into separately approved resources and verify checksums and effective permissions before switching traffic. Never delete PVCs or rely solely on bucket versioning. The Longhorn backup target was unavailable at inspection. Use Git to roll back to the last schema-compatible tested image. Do not downgrade the schema by deleting tables.

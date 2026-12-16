@@ -1,0 +1,48 @@
+---
+- name: Bootstrap a single missing Book Factory integration inside K3s
+  hosts: k3s_master
+  gather_facts: false
+  become: true
+  vars:
+    bf_root: "{{ playbook_dir }}/../book-factory"
+    bf_token_path: "{{ playbook_dir }}/../kubeconfig/infisical-bootstrap.json"
+  tasks:
+    - name: Require a single explicit production target
+      ansible.builtin.assert:
+        that:
+          - groups['k3s_master'] | length == 1
+          - book_factory_component | default('') in ['dashboard', 'migration', 'minio']
+        fail_msg: Select one missing component after inspecting the production credentials and service ownership.
+
+    - name: Verify the expected Book Factory identity exists
+      ansible.builtin.command: k3s kubectl -n book-factory get infisicalauth book-factory-auth -o name
+      changed_when: false
+
+    - name: Verify MinIO sidecar headroom
+      ansible.builtin.command: >-
+        k3s kubectl -n nasat exec deployment/minio -c setup-bucket-policy -- cat /sys/fs/cgroup/memory.max
+      register: bf_limit
+      changed_when: false
+      failed_when: bf_limit.stdout | int <= 134217728
+      when: book_factory_component == 'minio'
+
+    - name: Seed only missing keys and pipe each new credential to its service
+      vars:
+        bf_source: "{{ lookup('ansible.builtin.file', bf_root ~ '/seed.cjs') }}"
+        bf_script: "{{ bf_root }}/{{ book_factory_component }}.sh"
+        bf_endpoint: "{{ 'postgres-0' if book_factory_component == 'migration' else 'deployment/minio -c setup-bucket-policy' }}"
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -euo pipefail
+          k3s kubectl -n infisical exec -i deployment/infisical -- \
+            env BOOK_FACTORY_PROTECTED_PIPE=1 node -e {{ bf_source | quote }} {{ book_factory_component | quote }} \
+          {% if book_factory_component != 'dashboard' %}
+            | k3s kubectl -n nasat exec -i {{ bf_endpoint }} -- sh -ec {{ lookup('file', bf_script) | quote }}
+          {% else %}
+            > /dev/null
+          {% endif %}
+        stdin: "{{ (lookup('ansible.builtin.file', bf_token_path) | from_json).identity.credentials.token }}"
+      no_log: true
+      changed_when: true
+      when: not ansible_check_mode
