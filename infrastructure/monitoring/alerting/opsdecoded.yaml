@@ -54,11 +54,11 @@ spec:
           annotations:
             summary: "OpsDecoded Storage Down. Check the operations runbook."
         - alert: OpsDecodedBufferEmpty
-          expr: 'opsdecoded_backlog == 0'
+          expr: '(opsdecoded_backlog == 0) and (opsdecoded_production_enabled == 1)'
           for: 2h
           labels: {severity: warning, team: opsdecoded}
           annotations:
-            summary: "OpsDecoded Buffer Empty. Check the operations runbook."
+            summary: "OpsDecoded production has no approved scripts or videos queued for 2 hours. Review Studio."
         - alert: OpsDecodedPublishingFailure
           expr: 'opsdecoded_jobs{kind="publish",status="failed"} > 0'
           for: 5m
