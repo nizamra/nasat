@@ -14,7 +14,7 @@ prometheus:
     resources:
       requests:
         cpu: "50m"
-        memory: "512Mi"
+        memory: "640Mi"
       limits:
         cpu: "500m"
         memory: "1280Mi"
@@ -119,7 +119,7 @@ grafana:
       searchNamespace: ALL
   resources:
     requests:
-      cpu: "250m"
+      cpu: "100m"
       memory: "512Mi"
     limits:
       cpu: "1"
